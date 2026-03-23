@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de People Analytics</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg2: #f5f5f3;
+    --bg3: #efefed;
+    --border: rgba(0,0,0,0.12);
+    --border2: rgba(0,0,0,0.22);
+    --text: #1a1a18;
+    --text2: #6b6b67;
+    --text3: #9b9b97;
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a;
+      --bg2: #262624;
+      --bg3: #2e2e2c;
+      --border: rgba(255,255,255,0.12);
+      --border2: rgba(255,255,255,0.22);
+      --text: #f0f0ee;
+      --text2: #a0a09c;
+      --text3: #6b6b67;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; background: var(--bg3); color: var(--text); min-height: 100vh; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 24px 20px 48px; }
+  .topbar { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 0.5px solid var(--border); }
+  .topbar-left h1 { font-size: 18px; font-weight: 600; color: var(--text); }
+  .topbar-left p { font-size: 12px; color: var(--text2); margin-top: 3px; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+  .filters select { font-size: 12px; padding: 6px 10px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg); color: var(--text); cursor: pointer; max-width: 170px; }
+  .status { font-size: 11px; color: var(--text2); margin-bottom: 16px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #639922; flex-shrink: 0; }
+  .dot.loading { background: #BA7517; }
+  .dot.error { background: #E24B4A; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: var(--bg2); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi-label { font-size: 11px; color: var(--text2); margin-bottom: 6px; letter-spacing: .02em; }
+  .kpi-value { font-size: 26px; font-weight: 600; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; margin-top: 4px; color: var(--text2); }
+  .kpi-sub.up { color: #A32D2D; }
+  .kpi-sub.down { color: #3B6D11; }
+  .grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 14px; margin-bottom: 14px; }
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 16px 18px; }
+  .sec { font-size: 11px; font-weight: 600; color: var(--text2); letter-spacing: .05em; margin-bottom: 12px; text-transform: uppercase; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text2); }
+  .leg-sq { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+  th { font-size: 10px; font-weight: 600; color: var(--text2); text-align: left; padding: 5px 6px; border-bottom: 0.5px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  td { padding: 7px 6px; border-bottom: 0.5px solid var(--border); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+  .bg { background: #EAF3DE; color: #3B6D11; }
+  .br { background: #FCEBEB; color: #A32D2D; }
+  .ba { background: #FAEEDA; color: #854F0B; }
+  .bb { background: #E6F1FB; color: #185FA5; }
+  .prow { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+  .plabel { font-size: 11px; color: var(--text2); width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .ptrack { flex: 1; height: 5px; background: var(--bg2); border-radius: 3px; overflow: hidden; }
+  .pbar { height: 100%; border-radius: 3px; }
+  .pval { font-size: 11px; font-weight: 600; color: var(--text); min-width: 36px; text-align: right; }
+  .quota-section { margin-bottom: 14px; }
+  .quota-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .quota-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .quota-total { font-size: 11px; color: var(--text2); }
+  .quota-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .quota-label { font-size: 11px; color: var(--text2); width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .quota-track { flex: 1; height: 8px; background: var(--bg2); border-radius: 4px; overflow: hidden; }
+  .quota-fill { height: 100%; border-radius: 4px; }
+  .quota-nums { font-size: 10px; color: var(--text2); min-width: 60px; text-align: right; white-space: nowrap; }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .kpi-mini { background: var(--bg2); border-radius: var(--radius); padding: 10px 12px; }
+  .kpi-mini-label { font-size: 10px; color: var(--text2); margin-bottom: 3px; }
+  .kpi-mini-val { font-size: 20px; font-weight: 600; color: var(--text); }
+  .kpi-mini-sub { font-size: 10px; color: var(--text2); margin-top: 2px; }
+  .tscroll { overflow-x: auto; }
+  .btn-refresh { font-size: 12px; padding: 6px 14px; border-radius: var(--radius); border: 0.5px solid var(--border2); background: var(--bg2); color: var(--text); cursor: pointer; margin-left: 8px; }
+  .btn-refresh:hover { background: var(--bg3); }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } .kpis { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div class="topbar-left">
+      <h1>Painel de People Analytics</h1>
+      <p id="periodo-label">Carregando dados...</p>
+    </div>
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+      <div class="filters">
+        <select id="f-grupo" onchange="render()"><option value="">Grupo empresa</option></select>
+        <select id="f-estab" onchange="render()"><option value="">Estabelecimento</option></select>
+        <select id="f-unidade" onchange="render()"><option value="">Unidade</option></select>
+        <select id="f-regime" onchange="render()"><option value="">Regime</option></select>
+        <select id="f-mes" onchange="render()"><option value="">Todos os meses</option></select>
+      </div>
+      <button class="btn-refresh" onclick="loadData()">↻ Atualizar</button>
+    </div>
+  </div>
+
+  <div class="status"><div class="dot loading" id="status-dot"></div><span id="status-msg">Carregando planilha...</span></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="sec">Admissões vs demissões por mês</div>
+      <div class="legend">
+        <span class="leg"><span class="leg-sq" style="background:#378ADD"></span>Admissões</span>
+        <span class="leg"><span class="leg-sq" style="background:#E24B4A"></span>Demissões</span>
+        <span class="leg"><span class="leg-sq" style="background:#639922"></span>Turnover %</span>
+      </div>
+      <div style="position:relative;width:100%;height:220px"><canvas id="chartMensal"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="sec">Turnover por grupo empresa</div>
+      <div id="bars-grupo"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="sec">Detalhamento por estabelecimento</div>
+      <div class="tscroll"><table id="tab-estab"></table></div>
+    </div>
+    <div class="card">
+      <div class="sec">Estagiários e cotas</div>
+      <div class="kpi-grid" id="kpi-cotas"></div>
+      <div id="cotas-pcd" class="quota-section"></div>
+      <div id="cotas-aprendiz" class="quota-section"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px">
+    <div class="sec">Motivo de demissão</div>
+    <div style="position:relative;width:100%;height:200px"><canvas id="chartMotivo"></canvas></div>
+  </div>
+</div>
+
+<script>
+const URL_MOV  = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQH4TDBS9jome81b5cYqDVajStc4cuEx8UUC11P6JcRQ8i21D9xfosvgNef9IXCRPmwmh1EBgwUMifK/pub?gid=0&single=true&output=csv';
+const URL_HC   = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQH4TDBS9jome81b5cYqDVajStc4cuEx8UUC11P6JcRQ8i21D9xfosvgNef9IXCRPmwmh1EBgwUMifK/pub?gid=321518429&single=true&output=csv';
+const URL_META = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQH4TDBS9jome81b5cYqDVajStc4cuEx8UUC11P6JcRQ8i21D9xfosvgNef9IXCRPmwmh1EBgwUMifK/pub?gid=897262986&single=true&output=csv';
+
+let movData=[], hcData=[], metaData=[], chartM=null, chartMot=null;
+
+function setStatus(msg,state='ok'){
+  document.getElementById('status-msg').textContent=msg;
+  const d=document.getElementById('status-dot');
+  d.className='dot'+(state==='loading'?' loading':state==='error'?' error':'');
+}
+
+function parseDate(s){
+  if(!s||!s.trim()) return null;
+  const p=s.trim().split('/');
+  if(p.length===3) return new Date(+p[2],+p[1]-1,+p[0]);
+  return new Date(s);
+}
+
+function monthKey(d){ return d?`${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`:null; }
+
+async function loadData(){
+  setStatus('Carregando dados...','loading');
+  try {
+    const [r1,r2,r3] = await Promise.all([fetch(URL_MOV),fetch(URL_HC),fetch(URL_META)]);
+    const [t1,t2,t3] = await Promise.all([r1.text(),r2.text(),r3.text()]);
+    movData = Papa.parse(t1,{header:true,skipEmptyLines:true}).data.map(r=>({
+      admissao: parseDate(r['ADMISSÃO']||r['ADMISSAO']||''),
+      regime: (r['REGIME']||'').trim().toUpperCase(),
+      cargo: r['CARGO']||'',
+      unidade: (r['UNIDADE']||'').trim().toUpperCase(),
+      estabelecimento: (r['ESTABELECIMENTO']||'').trim().toUpperCase(),
+      grupo: (r['GRUPO EMPRESA']||'').trim().toUpperCase(),
+      demissao: parseDate(r['DEMISSÃO']||r['DEMISSAO']||''),
+      situacao: (r['SITUAÇÃO']||r['SITUACAO']||'').trim().toUpperCase(),
+      tipoDem: r['TIPO DE DEMISSÃO']||r['TIPO DE DEMISSAO']||'',
+      motivoDem: r['MOTIVO DEMISSÃO']||r['MOTIVO DEMISSAO']||''
+    }));
+    hcData = Papa.parse(t2,{header:true,skipEmptyLines:true}).data.map(r=>({
+      mes:(r['MES']||r['MÊS']||'').trim(),
+      grupo:(r['GRUPO_EMPRESA']||'').trim().toUpperCase(),
+      estab:(r['ESTABELECIMENTO']||'').trim().toUpperCase(),
+      unidade:(r['UNIDADE']||'').trim().toUpperCase(),
+      total:parseInt(r['TOTAL_ATIVOS']||'0')||0
+    }));
+    metaData = Papa.parse(t3,{header:true,skipEmptyLines:true}).data.map(r=>({
+      estab:(r['ESTABELECIMENTO']||'').trim().toUpperCase(),
+      metaAprendiz:parseInt(r['COTA_APRENDIZ']||'0')||0,
+      metaPcd:parseInt(r['COTA_PCD']||'0')||0
+    }));
+    populateFilters();
+    render();
+    setStatus(`Conectado · ${movData.length} colaboradores · Atualizado ${new Date().toLocaleString('pt-BR')}`,'ok');
+  } catch(e) {
+    setStatus('Erro ao carregar. Verifique sua conexão ou se as planilhas estão publicadas como CSV.','error');
+  }
+}
+
+function populateFilters(){
+  const sel=(id,vals,label)=>{
+    const el=document.getElementById(id); const cur=el.value;
+    el.innerHTML=`<option value="">${label}</option>`;
+    [...new Set(vals)].filter(Boolean).sort().forEach(v=>{ const o=document.createElement('option'); o.value=v; o.textContent=v; el.appendChild(o); });
+    if(cur) el.value=cur;
+  };
+  sel('f-grupo',movData.map(r=>r.grupo),'Grupo empresa');
+  sel('f-estab',movData.map(r=>r.estabelecimento),'Estabelecimento');
+  sel('f-unidade',movData.map(r=>r.unidade),'Unidade');
+  sel('f-regime',movData.map(r=>r.regime),'Regime');
+  const meses=[...new Set(movData.map(r=>monthKey(r.admissao)||monthKey(r.demissao)).filter(Boolean))].sort();
+  const mEl=document.getElementById('f-mes'); const cur=mEl.value;
+  mEl.innerHTML='<option value="">Todos os meses</option>';
+  meses.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; mEl.appendChild(o); });
+  if(cur) mEl.value=cur;
+}
+
+function getF(){ return { grupo:document.getElementById('f-grupo').value, estab:document.getElementById('f-estab').value, unidade:document.getElementById('f-unidade').value, regime:document.getElementById('f-regime').value, mes:document.getElementById('f-mes').value }; }
+
+function applyF(rows){
+  const f=getF();
+  return rows.filter(r=>{
+    if(f.grupo&&r.grupo!==f.grupo) return false;
+    if(f.estab&&r.estabelecimento!==f.estab) return false;
+    if(f.unidade&&r.unidade!==f.unidade) return false;
+    if(f.regime&&r.regime!==f.regime) return false;
+    if(f.mes){
+      const am=monthKey(r.admissao), dm=monthKey(r.demissao);
+      if(r.situacao==='ATIVO'&&am>f.mes) return false;
+      if(r.situacao==='DEMITIDO'&&dm!==f.mes&&am>f.mes) return false;
+    }
+    return true;
+  });
+}
+
+function render(){
+  if(!movData.length) return;
+  const f=getF();
+  const rows=applyF(movData);
+  const adm=f.mes?rows.filter(r=>monthKey(r.admissao)===f.mes).length:rows.filter(r=>r.admissao).length;
+  const dem=f.mes?rows.filter(r=>monthKey(r.demissao)===f.mes).length:rows.filter(r=>r.demissao&&r.situacao==='DEMITIDO').length;
+  const hcAtivo=rows.filter(r=>r.situacao==='ATIVO').length;
+  let hcBase=hcAtivo+dem;
+  if(f.mes){ const hr=hcData.filter(h=>{ if(f.grupo&&h.grupo!==f.grupo) return false; if(f.estab&&h.estab!==f.estab) return false; if(f.unidade&&h.unidade!==f.unidade) return false; return h.mes===f.mes; }); if(hr.length) hcBase=hr.reduce((s,h)=>s+h.total,0); }
+  const tv=hcBase>0?+((((adm+dem)/2)/hcBase)*100).toFixed(1):0;
+  const estag=rows.filter(r=>r.regime==='ESTÁGIO'&&r.situacao==='ATIVO').length;
+  const pcd=rows.filter(r=>r.regime==='CLT PCD'&&r.situacao==='ATIVO').length;
+  const aprendiz=rows.filter(r=>r.regime==='JOVEM APRENDIZ'&&r.situacao==='ATIVO').length;
+
+  document.getElementById('periodo-label').textContent=f.mes?`Período: ${f.mes}`:'Todos os períodos';
+  document.getElementById('kpis').innerHTML=`
+    <div class="kpi"><div class="kpi-label">Headcount ativo</div><div class="kpi-value">${hcAtivo.toLocaleString('pt-BR')}</div><div class="kpi-sub">colaboradores</div></div>
+    <div class="kpi"><div class="kpi-label">Admissões</div><div class="kpi-value" style="color:#185FA5">${adm}</div><div class="kpi-sub">no período</div></div>
+    <div class="kpi"><div class="kpi-label">Demissões</div><div class="kpi-value" style="color:#A32D2D">${dem}</div><div class="kpi-sub">no período</div></div>
+    <div class="kpi"><div class="kpi-label">Turnover</div><div class="kpi-value">${tv}%</div><div class="kpi-sub ${tv>5?'up':tv<3?'down':''}">${tv>5?'acima da média':tv<3?'abaixo da média':'dentro da média'}</div></div>
+    <div class="kpi"><div class="kpi-label">Estagiários</div><div class="kpi-value">${estag}</div><div class="kpi-sub">ativos</div></div>
+    <div class="kpi"><div class="kpi-label">PCD + Aprendiz</div><div class="kpi-value">${pcd+aprendiz}</div><div class="kpi-sub">${pcd} PCD · ${aprendiz} aprendiz</div></div>
+  `;
+  renderChartMensal(rows,f,adm,dem);
+  renderBarsGrupo(rows);
+  renderTabela(rows,f);
+  renderCotas(rows,estag,pcd,aprendiz,f);
+  renderChartMotivo(rows,f);
+}
+
+function renderChartMensal(rows,f){
+  const allM=[...new Set(movData.map(r=>monthKey(r.admissao)||monthKey(r.demissao)).filter(Boolean))].sort();
+  const meses=f.mes?[f.mes]:allM;
+  const adm=meses.map(m=>rows.filter(r=>monthKey(r.admissao)===m).length);
+  const dem=meses.map(m=>rows.filter(r=>monthKey(r.demissao)===m).length);
+  const tv=meses.map((m,i)=>{ const hr=hcData.filter(h=>h.mes===m); const hcB=hr.length?hr.reduce((s,h)=>s+h.total,0):(rows.filter(r=>r.situacao==='ATIVO').length+(dem[i])||1); return hcB>0?+((((adm[i]+dem[i])/2)/hcB)*100).toFixed(1):0; });
+  if(chartM) chartM.destroy();
+  chartM=new Chart(document.getElementById('chartMensal'),{
+    data:{labels:meses,datasets:[
+      {type:'bar',label:'Admissões',data:adm,backgroundColor:'#378ADD',borderRadius:3,yAxisID:'y'},
+      {type:'bar',label:'Demissões',data:dem,backgroundColor:'#E24B4A',borderRadius:3,yAxisID:'y'},
+      {type:'line',label:'Turnover %',data:tv,borderColor:'#639922',backgroundColor:'transparent',tension:.4,pointRadius:3,pointBackgroundColor:'#639922',borderWidth:2,yAxisID:'y2'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},scales:{y:{position:'left',ticks:{font:{size:10},color:'#888780'},grid:{color:'rgba(136,135,128,.12)'},beginAtZero:true},y2:{position:'right',ticks:{font:{size:10},color:'#639922',callback:v=>v+'%'},grid:{drawOnChartArea:false},beginAtZero:true},x:{ticks:{font:{size:10},color:'#888780',autoSkip:true,maxRotation:45},grid:{display:false}}}}
+  });
+}
+
+function renderBarsGrupo(rows){
+  const grupos=[...new Set(rows.map(r=>r.grupo))].filter(Boolean).sort();
+  const colors=['#378ADD','#E24B4A','#639922','#BA7517','#534AB7'];
+  const tvs=grupos.map(g=>{ const gr=rows.filter(r=>r.grupo===g); const a=gr.filter(r=>r.admissao).length,d=gr.filter(r=>r.demissao&&r.situacao==='DEMITIDO').length; const hc=gr.filter(r=>r.situacao==='ATIVO').length+d||1; return {g,tv:+((((a+d)/2)/hc)*100).toFixed(1),adm:a,dem:d,ativo:gr.filter(r=>r.situacao==='ATIVO').length}; });
+  const max=Math.max(...tvs.map(t=>t.tv),0.1);
+  document.getElementById('bars-grupo').innerHTML=tvs.map((t,i)=>`
+    <div class="prow"><div class="plabel" title="${t.g}">${t.g}</div><div class="ptrack"><div class="pbar" style="width:${Math.round((t.tv/max)*100)}%;background:${colors[i%5]}"></div></div><div class="pval">${t.tv}%</div></div>
+    <div style="font-size:10px;color:var(--text2);margin:-5px 0 8px 138px">+${t.adm} adm · -${t.dem} dem · ${t.ativo} ativos</div>
+  `).join('');
+}
+
+function renderTabela(rows,f){
+  const key=f.estab?'unidade':'estabelecimento';
+  const vals=[...new Set(rows.map(r=>r[key]))].filter(Boolean).sort();
+  const tRows=vals.map(v=>{ const vr=rows.filter(r=>r[key]===v); const adm=vr.filter(r=>r.admissao).length,dem=vr.filter(r=>r.demissao&&r.situacao==='DEMITIDO').length,hc=vr.filter(r=>r.situacao==='ATIVO').length; const hcB=hc+dem||1; const tv=+((((adm+dem)/2)/hcB)*100).toFixed(1); const cls=tv>5?'br':tv>3?'ba':'bg'; const g=vr[0]?.grupo||''; return `<tr><td><span class="badge bb" style="font-size:9px">${g}</span></td><td style="font-weight:600">${v}</td><td>${hc}</td><td style="color:#185FA5">+${adm}</td><td style="color:#A32D2D">-${dem}</td><td><span class="badge ${cls}">${tv}%</span></td></tr>`; });
+  document.getElementById('tab-estab').innerHTML=`<thead><tr><th style="width:70px">Grupo</th><th>${f.estab?'Unidade':'Estabelecimento'}</th><th style="width:44px">HC</th><th style="width:36px">Adm</th><th style="width:36px">Dem</th><th style="width:54px">Turnover</th></tr></thead><tbody>${tRows.join('')}</tbody>`;
+}
+
+function renderCotas(rows,estag,pcd,aprendiz,f){
+  const totalAtivo=rows.filter(r=>r.situacao==='ATIVO').length||1;
+  document.getElementById('kpi-cotas').innerHTML=`
+    <div class="kpi-mini"><div class="kpi-mini-label">Estagiários ativos</div><div class="kpi-mini-val">${estag}</div><div class="kpi-mini-sub">${((estag/totalAtivo)*100).toFixed(1)}% do quadro</div></div>
+    <div class="kpi-mini"><div class="kpi-mini-label">Jovem aprendiz</div><div class="kpi-mini-val">${aprendiz}</div><div class="kpi-mini-sub">${((aprendiz/totalAtivo)*100).toFixed(1)}% do quadro</div></div>
+    <div class="kpi-mini"><div class="kpi-mini-label">PCD ativos</div><div class="kpi-mini-val">${pcd}</div><div class="kpi-mini-sub">${((pcd/totalAtivo)*100).toFixed(1)}% do quadro</div></div>
+    <div class="kpi-mini"><div class="kpi-mini-label">CLT padrão</div><div class="kpi-mini-val">${rows.filter(r=>r.regime==='CLT'&&r.situacao==='ATIVO').length}</div><div class="kpi-mini-sub">ativos</div></div>
+  `;
+  const estabs=f.estab?[f.estab]:[...new Set(metaData.map(m=>m.estab))].filter(Boolean).sort();
+  function renderCotaBlock(id,tipo,label){
+    const bloco=estabs.map(est=>{ const meta=metaData.find(m=>m.estab===est); if(!meta) return null; const mv=tipo==='pcd'?meta.metaPcd:meta.metaAprendiz; if(mv===0) return null; const atual=rows.filter(r=>r.estabelecimento===est&&r.situacao==='ATIVO'&&r.regime===(tipo==='pcd'?'CLT PCD':'JOVEM APRENDIZ')).length; const pct=Math.min(Math.round((atual/mv)*100),100); const cor=atual>=mv?'#639922':pct>=70?'#BA7517':'#E24B4A'; return `<div class="quota-row"><div class="quota-label" title="${est}">${est}</div><div class="quota-track"><div class="quota-fill" style="width:${pct}%;background:${cor}"></div></div><div class="quota-nums">${atual}/${mv} <span style="color:${cor};font-weight:600">${pct}%</span></div></div>`; }).filter(Boolean).join('');
+    if(!bloco){ document.getElementById(id).innerHTML=''; return; }
+    const ta=estabs.reduce((s,e)=>{ return s+rows.filter(r=>r.estabelecimento===e&&r.situacao==='ATIVO'&&r.regime===(tipo==='pcd'?'CLT PCD':'JOVEM APRENDIZ')).length; },0);
+    const tm=estabs.reduce((s,e)=>{ const m=metaData.find(x=>x.estab===e); return s+(m?(tipo==='pcd'?m.metaPcd:m.metaAprendiz):0); },0);
+    document.getElementById(id).innerHTML=`<div class="quota-header"><span class="quota-title">${label} por estabelecimento</span><span class="quota-total">${ta}/${tm} total</span></div>${bloco}`;
+  }
+  renderCotaBlock('cotas-pcd','pcd','PCD');
+  renderCotaBlock('cotas-aprendiz','aprendiz','Jovem aprendiz');
+}
+
+function renderChartMotivo(rows,f){
+  const dr=f.mes?rows.filter(r=>r.demissao&&monthKey(r.demissao)===f.mes):rows.filter(r=>r.demissao&&r.situacao==='DEMITIDO');
+  const mot={}; dr.forEach(r=>{ const m=(r.motivoDem||r.tipoDem||'Não informado').trim()||'Não informado'; mot[m]=(mot[m]||0)+1; });
+  const sorted=Object.entries(mot).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const colors=['#378ADD','#E24B4A','#639922','#BA7517','#534AB7','#0F6E56','#993C1D','#888780'];
+  if(chartMot) chartMot.destroy();
+  if(!sorted.length) return;
+  chartMot=new Chart(document.getElementById('chartMotivo'),{type:'bar',data:{labels:sorted.map(([k])=>k),datasets:[{data:sorted.map(([,v])=>v),backgroundColor:colors,borderRadius:3}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>`${ctx.parsed.x} demissões`}}},scales:{x:{ticks:{font:{size:10},color:'#888780'},grid:{color:'rgba(136,135,128,.12)'},beginAtZero:true},y:{ticks:{font:{size:10},color:'#888780'},grid:{display:false}}}}});
+}
+
+loadData();
+</script>
+</body>
+</html>
